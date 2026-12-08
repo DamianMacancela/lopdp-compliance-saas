@@ -1,0 +1,76 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: rat_lopdp
+      POSTGRES_USER: rat_admin
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-supersecretpassword}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d
+    networks:
+      - lopdp_net
+
+  nocodb:
+    image: nocodb/nocodb:latest
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    environment:
+      NC_DB: "pg://postgres:5432?u=rat_admin&p=${DB_PASSWORD:-supersecretpassword}&d=rat_lopdp"
+      NC_AUTH_JWT_SECRET: ${JWT_SECRET:-generate_a_secure_random_string}
+    volumes:
+      - nocodb_data:/usr/app/data
+    networks:
+      - lopdp_net
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n
+    restart: unless-stopped
+    environment:
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=rat_lopdp
+      - DB_POSTGRESDB_USER=rat_admin
+      - DB_POSTGRESDB_PASSWORD=${DB_PASSWORD:-supersecretpassword}
+      - N8N_HOST=${DOMAIN:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=https
+      - NODE_ENV=production
+      - WEBHOOK_URL=https://n8n.${DOMAIN:-localhost}/
+      - GENERIC_TIMEZONE=America/Guayaquil
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - lopdp_net
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - lopdp_net
+    depends_on:
+      - nocodb
+      - n8n
+
+volumes:
+  postgres_data:
+  nocodb_data:
+  n8n_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  lopdp_net:
+    driver: bridge

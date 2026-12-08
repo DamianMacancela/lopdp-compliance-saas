@@ -1,0 +1,5 @@
+"Activo/Proceso","Probabilidad (1-5)","Impacto (1-5)","Riesgo (PxI)","Umbral SPDP","Requiere EIPD?"
+"Nomina de Empleados",3,4,12,15,"NO"
+"Base de Datos Biometricos (Huellas)",4,5,20,15,"SI"
+"Historial Clinico de Pacientes",3,5,15,15,"SI"
+"Registro de Visitantes (Recepcion)",2,2,4,15,"NO"

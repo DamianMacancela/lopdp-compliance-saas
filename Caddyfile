@@ -1,0 +1,10 @@
+# Reemplaza 'tu-dominio.com' con tu dominio real antes de desplegar
+# Caddy gestionará automáticamente los certificados SSL de Let's Encrypt
+
+rat.{$DOMAIN} {
+    reverse_proxy nocodb:8080
+}
+
+n8n.{$DOMAIN} {
+    reverse_proxy n8n:5678
+}

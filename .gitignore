@@ -1,0 +1,48 @@
+# Secrets y variables de entorno — NUNCA subir al repositorio
+.env
+.env.local
+.env.*.local
+
+# Logs generados por el discovery engine
+*.log
+reporte_hallazgos.json
+
+# Datos de Docker volumes (si se usan paths locales)
+postgres_data/
+nocodb_data/
+n8n_data/
+caddy_data/
+caddy_config/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# AI agent instructions & local publish helpers
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.cursor/
+.cursorrules
+.windsurf/
+*.bat
+Publicar_GitHub.ps1
+

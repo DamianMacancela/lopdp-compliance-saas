@@ -1,0 +1,90 @@
+{
+  "name": "ARSOP+ - Alerta Diaria de Plazos (Cronometro 15 dias)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days", "daysInterval": 1, "triggerAtHour": 8 }]
+        }
+      },
+      "id": "cron_diario",
+      "name": "Cron Diario 8:00 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [260, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id_solicitud, tipo_derecho, fecha_recepcion, fecha_limite_legal, EXTRACT(DAY FROM (fecha_limite_legal - now())) AS dias_restantes FROM arsop_solicitudes WHERE estado = 'en_proceso' AND fecha_limite_legal - now() <= interval '5 days';"
+      },
+      "id": "consultar_vencimientos",
+      "name": "Consultar Solicitudes Proximas a Vencer",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "credentials": {
+        "postgres": {
+          "id": "postgres_rat_credential",
+          "name": "Postgres RAT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "leftValue": "={{$json.dias_restantes}}",
+              "rightValue": 0,
+              "operator": { "type": "number", "operation": "gte" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if_hay_pendientes",
+      "name": "IF Hay Solicitudes Pendientes",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "dpd@tuempresa.com",
+        "toEmail": "dpd@tuempresa.com",
+        "subject": "=ALERTA LOPDP: {{$json.dias_restantes}} dia(s) restantes - Solicitud {{$json.tipo_derecho}}",
+        "text": "=La solicitud {{$json.id_solicitud}} de tipo {{$json.tipo_derecho}} recibida el {{$json.fecha_recepcion}} vence el {{$json.fecha_limite_legal}}. Quedan {{$json.dias_restantes}} dia(s) para responder dentro del plazo legal de 15 dias (Art. 31 y ss. LOPDP)."
+      },
+      "id": "alertar_dpd",
+      "name": "Enviar Alerta al DPD (SMTP gratuito)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [920, 220],
+      "credentials": {
+        "smtp": {
+          "id": "smtp_credential",
+          "name": "SMTP Interno"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cron Diario 8:00 AM": {
+      "main": [[{ "node": "Consultar Solicitudes Proximas a Vencer", "type": "main", "index": 0 }]]
+    },
+    "Consultar Solicitudes Proximas a Vencer": {
+      "main": [[{ "node": "IF Hay Solicitudes Pendientes", "type": "main", "index": 0 }]]
+    },
+    "IF Hay Solicitudes Pendientes": {
+      "main": [
+        [{ "node": "Enviar Alerta al DPD (SMTP gratuito)", "type": "main", "index": 0 }],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

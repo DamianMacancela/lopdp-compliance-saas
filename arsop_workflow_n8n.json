@@ -1,0 +1,121 @@
+{
+  "name": "ARSOP+ - Recepcion de Solicitudes (LOPDP)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "arsop-solicitud",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook_recepcion",
+      "name": "Webhook - Nueva Solicitud",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [260, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "function validarCedulaEc(cedula) {\n  if (!cedula || cedula.length !== 10 || !/^\\d+$/.test(cedula)) return false;\n  const provincia = parseInt(cedula.slice(0, 2), 10);\n  if (!((provincia >= 1 && provincia <= 24) || provincia === 30)) return false;\n  if (parseInt(cedula[2], 10) >= 6) return false;\n  const coeficientes = [2, 1, 2, 1, 2, 1, 2, 1, 2];\n  let suma = 0;\n  for (let i = 0; i < 9; i++) {\n    let producto = parseInt(cedula[i], 10) * coeficientes[i];\n    if (producto >= 10) producto -= 9;\n    suma += producto;\n  }\n  const verificador = (10 - (suma % 10)) % 10;\n  return verificador === parseInt(cedula[9], 10);\n}\n\nconst body = $input.item.json.body || $input.item.json;\nconst cedula = (body.cedula || '').trim();\nconst tipoDerecho = body.tipo_derecho;\nconst tiposValidos = ['Acceso','Rectificacion','Supresion','Oposicion','Portabilidad','Limitacion'];\n\nconst esValida = validarCedulaEc(cedula) && tiposValidos.includes(tipoDerecho);\n\n// Hash SHA-256 de la cedula: NUNCA se guarda en claro (minimizacion, Art. 11 LOPDP)\nconst crypto = require('crypto');\nconst cedulaHash = crypto.createHash('sha256').update(cedula).digest('hex');\n\nconst ahora = new Date();\nconst fechaLimite = new Date(ahora.getTime() + 15 * 24 * 60 * 60 * 1000);\n\nreturn [{\n  json: {\n    valido: esValida,\n    tipo_derecho: tipoDerecho,\n    cedula_titular_hash: cedulaHash,\n    fecha_recepcion: ahora.toISOString(),\n    fecha_limite_legal: fechaLimite.toISOString(),\n    mensaje_error: esValida ? null : 'Cedula invalida o tipo de derecho no reconocido'\n  }\n}];"
+      },
+      "id": "validar_solicitud",
+      "name": "Validar Cedula y Tipo de Derecho",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{$json.valido}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if_valido",
+      "name": "IF Solicitud Valida",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "arsop_solicitudes",
+        "columns": "tipo_derecho, cedula_titular_hash, fecha_recepcion, fecha_limite_legal, estado",
+        "additionalFields": {}
+      },
+      "id": "insertar_ticket",
+      "name": "Insertar Ticket en Postgres",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [920, 220],
+      "credentials": {
+        "postgres": {
+          "id": "postgres_rat_credential",
+          "name": "Postgres RAT"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"recibido\", \"mensaje\": \"Solicitud registrada. Recibira respuesta dentro del plazo legal de 15 dias.\" } }}"
+      },
+      "id": "responder_ok",
+      "name": "Responder OK al Titular",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1140, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"error\", \"mensaje\": $json.mensaje_error } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "responder_error",
+      "name": "Responder Error de Validacion",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [920, 400]
+    }
+  ],
+  "connections": {
+    "Webhook - Nueva Solicitud": {
+      "main": [[{ "node": "Validar Cedula y Tipo de Derecho", "type": "main", "index": 0 }]]
+    },
+    "Validar Cedula y Tipo de Derecho": {
+      "main": [[{ "node": "IF Solicitud Valida", "type": "main", "index": 0 }]]
+    },
+    "IF Solicitud Valida": {
+      "main": [
+        [{ "node": "Insertar Ticket en Postgres", "type": "main", "index": 0 }],
+        [{ "node": "Responder Error de Validacion", "type": "main", "index": 0 }]
+      ]
+    },
+    "Insertar Ticket en Postgres": {
+      "main": [[{ "node": "Responder OK al Titular", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
